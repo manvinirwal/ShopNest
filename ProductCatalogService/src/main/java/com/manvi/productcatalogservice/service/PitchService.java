@@ -1,5 +1,6 @@
 package com.manvi.productcatalogservice.service;
 
+import com.manvi.productcatalogservice.client.GroqClient;
 import com.manvi.productcatalogservice.dto.GroqPitchResponseDto;
 import com.manvi.productcatalogservice.model.Product;
 import lombok.extern.slf4j.Slf4j;
@@ -19,26 +20,21 @@ import java.util.Map;
 @Slf4j
 public class PitchService {
 
-    private static final String GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
+
     private static final String MODEL = "openai/gpt-oss-20b";
     private static final String SYSTEM_PROMPT = "You are a marketing copywriter for ShopNest, an online store. \"\n" +
             "            + \"You write short push notifications that make people want to open the app.";
 
-    private final RestTemplate restTemplate;
-    private final String apiKey;
 
-    public PitchService(RestTemplateBuilder restTemplateBuilder,
-                        @Value("${groq.api-key}") String apiKey) {
-        this.restTemplate = restTemplateBuilder.build();
-        this.apiKey = apiKey;
+    private final GroqClient groqClient;
+
+    public PitchService(GroqClient groqClient) {
+        this.groqClient = groqClient;
     }
-
 
     public String generatePitch(Product product) {
         try{
-            HttpHeaders headers = new HttpHeaders();
-            headers.setBearerAuth(apiKey);
-            headers.setContentType(MediaType.APPLICATION_JSON);
+
             Map<String, Object> body = Map.of(
                     "model", MODEL,
                     "reasoning_effort", "low",
@@ -47,12 +43,10 @@ public class PitchService {
                             Map.of("role", "system", "content", SYSTEM_PROMPT),
                             Map.of("role", "user", "content", buildPrompt(product))));
 
-            ResponseEntity<GroqPitchResponseDto> response = restTemplate.postForEntity(GROQ_URL,
-                    new HttpEntity<>(body,headers), GroqPitchResponseDto.class);
-            if(response.getStatusCode().is2xxSuccessful() && response.hasBody()) {
-                return response.getBody().getChoices().get(0).getMessage().getContent();
-            }
-            throw new IllegalArgumentException("Pitch couldnt be geenrated");
+            GroqPitchResponseDto response = groqClient.chat(body);
+
+            String pitch = response.getChoices().get(0).getMessage().getContent();
+            return pitch;
         }
         catch (Exception e) {
             //System.out.println(e.getMessage());
