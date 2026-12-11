@@ -8,21 +8,22 @@ import org.springframework.data.domain.Pageable;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.UUID;
 
 public interface IProductService {
 
 
     public List<Product> getAllProducts();
-    public Product getProductById(Long id);
+    public Product getProductById(UUID id);
 
     public Product createProduct(ProductDto productDto);
 
-    public boolean deleteProductById(Long id);
+    public boolean deleteProductById(UUID id);
 
-    public Product updateProduct(Long id, ProductDto productDto);
+    public Product updateProduct(UUID id, ProductDto productDto);
 
 
     public Page<Product> getProductsInPriceRange(BigDecimal minPrice, BigDecimal maxPrice, Pageable pageable) ;
 
-    public Product patchProduct(Long id, ProductDto productDto);
+    public Product patchProduct(UUID id, ProductDto productDto);
 }

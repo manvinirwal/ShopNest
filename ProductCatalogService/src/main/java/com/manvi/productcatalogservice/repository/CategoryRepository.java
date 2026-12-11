@@ -5,8 +5,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
 import java.util.Optional;
+import java.util.UUID;
 
-public interface CategoryRepository  extends JpaRepository<Category, Long> {
+public interface CategoryRepository  extends JpaRepository<Category, UUID> {
 
     Optional<Category> findByName(String name);
     // we can use derived query methods only for filtering and sorting puposes --for calculations we need to write jpql and mysql

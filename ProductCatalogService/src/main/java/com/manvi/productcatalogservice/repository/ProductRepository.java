@@ -11,11 +11,12 @@ import org.springframework.data.jpa.repository.Query;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
-public  interface ProductRepository extends JpaRepository<Product, Long> {
+public  interface ProductRepository extends JpaRepository<Product, UUID> {
 
 
-    Optional<Product> findByIdAndState(Long id, State state);
+    Optional<Product> findByIdAndState(UUID id, State state);
 
 
 

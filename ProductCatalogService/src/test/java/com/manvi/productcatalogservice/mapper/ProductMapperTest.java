@@ -9,10 +9,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.util.UUID;
 
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 
 class ProductMapperTest {
+
+    private static final UUID PRODUCT_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
 
 
@@ -42,7 +45,7 @@ class ProductMapperTest {
 
         Product product = new Product();
 
-        product.setId(1L);
+        product.setId(PRODUCT_ID);
 
         product.setName("Mascara");
 
@@ -56,7 +59,7 @@ class ProductMapperTest {
 
 
 
-        assertThat(dto.getId()).isEqualTo(1L);
+        assertThat(dto.getId()).isEqualTo(PRODUCT_ID);
 
         assertThat(dto.getName()).isEqualTo("Mascara");
 
