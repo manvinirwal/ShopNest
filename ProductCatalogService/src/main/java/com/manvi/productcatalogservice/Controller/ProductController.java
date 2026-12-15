@@ -26,7 +26,7 @@ import java.util.UUID;
 public class ProductController {
 
     private final IProductService productService;
-    private final IProductService supplierService;
+   // private final IProductService supplierService;
 
     // we are using dummyjson api to get product data for database--so dummyProductService acts as supplier of data
     private final ProductMapper productMapper;
@@ -35,9 +35,10 @@ public class ProductController {
 
 
     public ProductController(IProductService productService,
-                             @Qualifier("dummyProductService") IProductService supplierService, ProductMapper productMapper, PitchService pitchService) {
+                            // @Qualifier("dummyProductService") IProductService supplierService,
+                             ProductMapper productMapper, PitchService pitchService) {
         this.productService = productService;
-        this.supplierService = supplierService;
+       // this.supplierService = supplierService;
         this.productMapper = productMapper;
         this.pitchService = pitchService;
     }

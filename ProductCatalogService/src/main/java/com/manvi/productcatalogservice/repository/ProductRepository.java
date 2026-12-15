@@ -37,4 +37,5 @@ public  interface ProductRepository extends JpaRepository<Product, UUID> {
     List<Product> findAllProducts();
 
 
+  Page<Product> findAllByState(State state, Pageable pageable);
 }

@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 public class ProductMapper {
 
     public ProductDto toDto(Product product) {
+        if(product ==null) return null;
         ProductDto dto = new ProductDto();
         dto.setId(product.getId());
         dto.setName(product.getName());
