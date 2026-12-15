@@ -194,6 +194,39 @@ class ProductMapperTest {
     }
 
     @Test
+    public void whenPatchIsNull_thenExistingProductIsReturnedUnchanged() {
+        Product product = new Product();
+        product.setName("Mascara");
+
+        Product updated = mapper.applyPatch(product, null);
+
+        assertEquals("Mascara", updated.getName());
+    }
+
+    @Test
+    public void toEntity_withoutCategory_keepsCategoryNull() {
+        ProductDto dto = new ProductDto();
+        dto.setName("Desk Lamp");
+
+        Product product = mapper.toEntity(dto);
+
+        assertEquals("Desk Lamp", product.getName());
+        assertEquals(null, product.getCategory());
+    }
+
+    @Test
+    public void toDto_copiesDescriptionAndImageUrl() {
+        Product product = new Product();
+        product.setDescription("Volumizing mascara");
+        product.setImageUrl("http://img/1.png");
+
+        ProductDto dto = mapper.toDto(product);
+
+        assertEquals("Volumizing mascara", dto.getDescription());
+        assertEquals("http://img/1.png", dto.getImageUrl());
+    }
+
+    @Test
     public void whenCategoryNotPatched_thenExistingCategoryIsPreserved() {
         Product product = new Product();
 

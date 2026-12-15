@@ -59,6 +59,64 @@ class ProductControllerTest {
 
 
     @Test
+    void getAllProducts_returns200AndTheList() throws Exception {
+        Product product = new Product();
+        UUID id = UUID.randomUUID();
+        product.setId(id);
+        product.setName("Mascara");
+        product.setPrice(new BigDecimal("9.99"));
+        when(productService.getAllProducts()).thenReturn(List.of(product));
+
+        mockMvc.perform(get("/products"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(id.toString()))
+                .andExpect(jsonPath("$[0].name").value("Mascara"))
+                .andExpect(jsonPath("$[0].price").value(9.99));
+    }
+
+    @Test
+    void createProduct_withToken_returns201AndTheJson() throws Exception {
+        UUID id = UUID.randomUUID();
+        Product created = new Product();
+        created.setId(id);
+        created.setName("Mascara");
+        created.setPrice(new BigDecimal("9.99"));
+        when(authClient.validateToken("Bearer abc")).thenReturn(userWithRole("USER"));
+        when(productService.createProduct(any(ProductDto.class))).thenReturn(created);
+
+        mockMvc.perform(post("/products")
+                        .header("Authorization", "Bearer abc")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Mascara\",\"price\":9.99}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(id.toString()))
+                .andExpect(jsonPath("$.name").value("Mascara"))
+                .andExpect(jsonPath("$.price").value(9.99));
+    }
+
+    @Test
+    void deleteProduct_nonAdmin_returns403() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(authClient.validateToken("Bearer abc")).thenReturn(userWithRole("USER"));
+
+        mockMvc.perform(delete("/products/{id}", id)
+                        .header("Authorization", "Bearer abc"))
+                .andExpect(status().isForbidden());
+
+        verify(productService, never()).deleteProductById(any());
+    }
+
+    @Test
+    void updateProduct_noToken_returns401() throws Exception {
+        mockMvc.perform(put("/products/{id}", UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"New Mascara\"}"))
+                .andExpect(status().isUnauthorized());
+
+        verify(productService, never()).updateProduct(any(), any());
+    }
+
+    @Test
     void getProductById_unknownId_returns404() throws Exception {
 
         //We gave the mock no answer, so the mock service answers null for the product, and our controller turns null into a 404.
