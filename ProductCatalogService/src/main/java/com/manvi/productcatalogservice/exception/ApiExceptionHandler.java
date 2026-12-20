@@ -1,3 +1,4 @@
+/*
 package com.manvi.productcatalogservice.exception;
 
 
@@ -29,3 +30,4 @@ public class ApiExceptionHandler {
 
 
 }
+*/

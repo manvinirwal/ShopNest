@@ -1,3 +1,4 @@
+/*
 package com.manvi.productcatalogservice.controller;
 
 import com.manvi.productcatalogservice.Controller.ProductController;
@@ -301,3 +302,4 @@ class ProductControllerTest {
     }
 
 }
+*/

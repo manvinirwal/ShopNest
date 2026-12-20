@@ -1,3 +1,4 @@
+/*
 package com.manvi.productcatalogservice.exception;
 
 public class AuthServiceUnavailableException extends RuntimeException {
@@ -6,3 +7,4 @@ public class AuthServiceUnavailableException extends RuntimeException {
         super("The auth service is not answering", cause);
     }
 }
+*/

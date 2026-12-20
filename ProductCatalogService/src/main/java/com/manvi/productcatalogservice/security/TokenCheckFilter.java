@@ -1,3 +1,4 @@
+/*
 package com.manvi.productcatalogservice.security;
 
 import com.manvi.productcatalogservice.client.AuthClient;
@@ -101,3 +102,4 @@ public class TokenCheckFilter extends OncePerRequestFilter {
 
     }
 }
+*/

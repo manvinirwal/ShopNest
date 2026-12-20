@@ -1,3 +1,4 @@
+/*
 package com.manvi.productcatalogservice.client;
 
 import com.manvi.productcatalogservice.dto.AuthUserDto;
@@ -36,3 +37,4 @@ public class AuthClient {
     }
 }
 
+*/
