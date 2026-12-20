@@ -37,9 +37,26 @@ public class JwtFilter  extends OncePerRequestFilter {
 
                List<SimpleGrantedAuthority> authorities = List.of(new SimpleGrantedAuthority("ROLE_" + claims.get("role", String.class)));
 
-               //Authentication: Spring's word for "who this request is". It holds the email and the authorities (the roles).ROLE_ + the role name: in Spring Security, role authorities start with ROLE_
+               /*
+                * Subject (sub) is a JWT claim that identifies the user
+                * for whom the token was issued.
+                *
+                * Principal is the representation of the authenticated
+                * user inside Spring Security's Authentication object.
+                *
+                * Our JWT filter extracts the verified subject (local user ID)
+                * and uses it as the principal when creating Authentication.
+                *
+                * Therefore, authentication.getName() returns the user ID
+                * in our current JWT-based authentication implementation.
+                *
+                * Subject and principal are not inherently the same;
+                * we explicitly map the JWT subject to the principal.
+                */
+
+               //Authentication: Spring's word for "who this request is". It holds the user id  and the authorities (the roles).ROLE_ + the role name: in Spring Security, role authorities start with ROLE_
                Authentication authentication = new UsernamePasswordAuthenticationToken(claims.getSubject(), null, authorities) ;
-               //The three arguments of UsernamePasswordAuthenticationToken: who (the email from the verified token), the credentials (null: we never keep a password here), and the authorities.
+               //The three arguments of UsernamePasswordAuthenticationToken: who (the user id from the verified token), the credentials (null: we never keep a password here), and the authorities.
                // Clarification: the three-argument constructor marks the result as authenticated.
                // The two-argument one (without authorities) does not, so a filter that used it would leave every request looking logged out.
 

@@ -8,7 +8,8 @@ import lombok.Setter;
 @Getter
 @Setter
 @Entity
-@Table(name = "users")
+@Table(name = "users",
+        uniqueConstraints = @UniqueConstraint(columnNames = {"provider", "provider_user_id"}))
 public class User {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -34,4 +35,9 @@ public class User {
 
     @Enumerated(EnumType.STRING)
     private Role role;
+
+    // Empty for users who signed up with a password. filled for users who used OAUth
+    private String provider;
+    private String providerUserId;
+
 }

@@ -5,20 +5,30 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
-import java.util.Date;
+import java.security.KeyPairGenerator;
+import java.security.NoSuchAlgorithmException;
+import java.security.interfaces.RSAPublicKey;
+import java.util.*;
+import java.security.KeyPair;
 
 @Service
 public class JwtService {
 
-    private final SecretKey key;
+   // private final SecretKey key;
+   private final KeyPair keyPair;
+    // The name of this key. A new key pair gets a new name, so a service that kept the old key asks again.
+    private final String keyId = UUID.randomUUID().toString();
     private final long expirySeconds;
+    private final String audience;
 
-    public JwtService(
+    /*public JwtService(
             @Value("${jwt.secret}") String secret,
             @Value("${jwt.expiry-seconds}") long expirySeconds) {
 
@@ -59,8 +69,7 @@ public class JwtService {
          *
          * Why not secret.getBytes(StandardCharsets.UTF_8)?
          *
-         * UTF-8 conversion does NOT decode Base64.
-         * It converts the 64 Base64 characters themselves into bytes.
+         * UTF-8 conversion does NOT decode Base64.It converts the 64 Base64 characters themselves into bytes.
          *
          * Since Base64 characters are ASCII:
          *
@@ -68,8 +77,7 @@ public class JwtService {
          *
          * These 64 bytes are DIFFERENT from the original 48 bytes.
          *
-         * Therefore, when a secret is stored as Base64,
-         * always decode it to recover the intended key material.
+         * Therefore, when a secret is stored as Base64, always decode it to recover the intended key material.
          *
         * byte[] keyBytes = Decoders.BASE64.decode(secret);  it decode the original material resulting into 48 bytes--automatic JWT algo - HS384--
         * for HS512 JJWT algo we need atleast 64 bytes so convert 64 Base64 into UT8-8 (ASCII)
@@ -77,7 +85,7 @@ public class JwtService {
          * One important distinction: UTF-8 does not always produce one byte per character. Non-ASCII characters can require multiple bytes.
         */
 
-        byte[] keyBytes = secret.getBytes(StandardCharsets.UTF_8);
+       // byte[] keyBytes = secret.getBytes(StandardCharsets.UTF_8);
 
         /*
          * STEP 3: Convert raw key bytes into a cryptographic SecretKey.
@@ -122,7 +130,7 @@ public class JwtService {
          *
          * The same key is required to verify the HS384 signature.
          */
-        this.key = Keys.hmacShaKeyFor(keyBytes);
+         // this.key = Keys.hmacShaKeyFor(keyBytes);
 
         /*
          * STEP 4: Store the JWT expiration duration.
@@ -138,11 +146,21 @@ public class JwtService {
          * can be used, but expiration alone does not provide
          * immediate token revocation.
          */
+        //this.expirySeconds = expirySeconds;
+   // }
+
+    // A new key pair every time the service starts. Tokens from before a restart stop working.
+    // A real system keeps its keys in a safe place and changes them on a schedule.
+    public JwtService(@Value("${jwt.expiry-seconds}") long expirySeconds,
+                      @Value("${jwt.audience}") String audience) throws NoSuchAlgorithmException {
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        this.keyPair = generator.generateKeyPair();
         this.expirySeconds = expirySeconds;
+        this.audience = audience;
     }
-
-
-    public String generateToken(User user){
+  // wehn signed with secret
+    /*public String generateToken(User user){
 
         return Jwts.builder()
                 .subject(user.getEmail())
@@ -154,7 +172,30 @@ public class JwtService {
                 .compact();
 
 
+    }*/
+
+    public String generateToken(User user){
+        //putting the key name in the header, use the user id as the subject, add the audience, and sign
+        //The keyId (represented as kid in the JWT header) is used to identify which cryptographic key was used to sign the JWT.
+        // The kid tells ProductCatalogService which corresponding public key it should use to verify the signature.
+        Date now = new Date();
+        return Jwts.builder()
+                .header().keyId(keyId).and()
+                .subject(String.valueOf(user.getId()))
+                .claim("role", user.getRole().name())
+                .issuer("userauthservice")
+                .audience().add(audience).and()
+                .issuedAt(now)
+                .expiration(new Date(now.getTime() + expirySeconds * 1000))
+                .signWith(keyPair.getPrivate(), Jwts.SIG.RS256)
+                .compact();
+
+
+
     }
+
+
+
 
     /*
 
@@ -210,6 +251,47 @@ public class JwtService {
      * IMPORTANT:
      * The same key material must be used for signing and verification.
      * Base64 encoding is not encryption.
+
+     */
+
+    //If every individual microservice independently verifies the ShopNest JWT, UserAuthService does not need to parse or validate the JWT on behalf of those microservices.
+    //However, UserAuthService may still need to validate JWTs for its own protected endpoints. like GET /users/me,POST /users/change-password, POST /users/link-account
+    //For these protected endpoints, UserAuthService itself acts as a Resource Server, in addition to being a token issuer.It must verify the incoming JWT to determine which user is making the request.
+    //users/me endpoint requires JWT validation, but it does not call parseToken() directly.  JWT authentication filter calls it before the request reaches the controller.
+
+    /*
+     * JWT Authentication Flow for /users/me:
+     *
+     * 1. The client sends an HTTP request with the JWT in the
+     *    Authorization header (Bearer token).
+     *
+     * 2. JwtAuthenticationFilter intercepts the request and extracts
+     *    the JWT from the Authorization header.
+     *
+     * 3. The filter calls JwtService.parseToken() to verify the JWT
+     *    signature using the public key, validate its claims, and
+     *    extract the user ID (subject) and role.
+     *
+     * 4. The filter creates an Authentication object using the
+     *    verified user ID and authorities (derived from the role).
+     *
+     * 5. The filter stores the Authentication object in the
+     *    SecurityContextHolder and continues the filter chain.
+     *
+     * 6. Spring MVC automatically injects the authenticated
+     *    Authentication object into the controller method.
+     *
+     * 7. The controller retrieves the user ID using
+     *    authentication.getName() and fetches the corresponding
+     *    User from the database using UserRepository.
+     *
+     * 8. If the user exists, return UserDto; otherwise, return 404.
+     *
+     * The controller does not need to parse or validate the JWT again
+     * because authentication has already been performed at the filter level.
+     *
+     * UserAuthService acts as both a token issuer (generating JWTs)
+     * and a resource server (validating JWTs for its protected endpoints).
      */
     public Claims parseToken(String token) {
 
@@ -234,7 +316,8 @@ public class JwtService {
                  * It compares the calculated signature with the
                  * signature provided in the JWT.
                  */
-                .verifyWith(key)
+                //.verifyWith(key) -- when we used to secret to sign and check
+                .verifyWith(keyPair.getPublic())
 
                 /*
                  * STEP 2: Build the configured JWT parser.
@@ -289,6 +372,30 @@ public class JwtService {
                  */
                 .getPayload();
     }
+
+    // The public key in the standard JSON form (a JWK). Anyone may read it.
+    //An RSA public key is just two numbers: the modulus n (getModulus()) and the exponent e (getPublicExponent()). A JWK is those two numbers written as text, with labels.
+
+    public Map<String, Object> publicKeyAsJwk() {
+        RSAPublicKey key = (RSAPublicKey) keyPair.getPublic();
+        //Base64.getUrlEncoder().withoutPadding() writes bytes in the URL-safe alphabet with no = at the end, as the JWK standard asks.
+        Base64.Encoder encoder = Base64.getUrlEncoder().withoutPadding();
+        return Map.of(
+                "kty", "RSA",
+                "use", "sig",
+                "alg", "RS256",
+                "kid", keyId,
+                "n", encoder.encodeToString(unsignedBytes(key.getModulus())),
+                "e", encoder.encodeToString(unsignedBytes(key.getPublicExponent())));
+    }
+
+    //unsignedBytes(...) cuts off a leading 0 byte that BigInteger.toByteArray() can add
+
+    private static byte[] unsignedBytes(BigInteger value) {
+        byte[] bytes = value.toByteArray();
+        return bytes[0] == 0 ? Arrays.copyOfRange(bytes, 1, bytes.length) : bytes;
+    }
+
 
 
 

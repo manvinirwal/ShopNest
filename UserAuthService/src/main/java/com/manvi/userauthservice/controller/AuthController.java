@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final AuthService authService;
-    private final JwtService jwtService;
+   // private final JwtService jwtService; we are not parsing token here as individual microservice will validate token by themselves
 
 
 
@@ -58,8 +58,8 @@ public class AuthController {
         response.setToken(token);
         return ResponseEntity.ok(response);
     }
-
-    @GetMapping("/validateToken")
+ // Now each individual microservice will valiate the toekn ..no one will call UserAuth service 's validate token
+   /* @GetMapping("/validateToken")
     public ResponseEntity<UserDto> validateToken(@RequestHeader("Authorization") String header) {
         if (!header.startsWith("Bearer ")) {
             return new ResponseEntity<>(HttpStatus.UNAUTHORIZED);
@@ -68,13 +68,13 @@ public class AuthController {
         try {
             Claims claims = jwtService.parseToken(header.substring("Bearer ".length()));
             UserDto dto = new UserDto();
-            dto.setEmail(claims.getSubject());
+            dto.setEmail(claims.getSubject());  -- after Oauth integration subject is userId not email
             dto.setRole(Role.valueOf(claims.get("role", String.class)));
             return ResponseEntity.ok(dto);
         } catch (JwtException e) {
             return new ResponseEntity<>(HttpStatus.UNAUTHORIZED);
         }
-    }
+    }*/
 
 
 

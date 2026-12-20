@@ -1,12 +1,14 @@
 package com.manvi.userauthservice.security;
 
 import com.manvi.userauthservice.service.JwtService;
+import com.manvi.userauthservice.service.SocialLoginSuccessHandler;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
@@ -17,6 +19,8 @@ public class SecurityConfig {
 
     // Inject JwtService through Lombok-generated constructor.
     private final JwtService jwtService;
+
+    private final SocialLoginSuccessHandler socialLoginSuccessHandler;
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
@@ -81,7 +85,8 @@ public class SecurityConfig {
                              .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                              This permits requests based on their dispatch type, whereas requestMatchers("/error") permits requests based on their URL path.
                         * */
-                        .requestMatchers("/auth/**", "/error").permitAll()
+                        .requestMatchers("/auth/**", "/error", "/.well-known/**").permitAll()
+
 
                         // All remaining endpoints require an authenticated user.
                         .anyRequest().authenticated()
@@ -91,7 +96,14 @@ public class SecurityConfig {
                           //When the rules refuse a request, Spring Security looks at the identity in the box(SecurityContextHolder):
                         //No identity ("nobody"): it calls the authentication entry point. Without above line, the entry point it falls back to when no login method (no form login, no Basic login) is configured answers 403. That is the surprise in this section. Our HttpStatusEntryPoint(UNAUTHORIZED) changes it to 401.
                         //A known identity that is not allowed: it calls the access-denied handler, which answers 403 by default.
-                );
+                ).oauth2Login(oauth -> oauth.successHandler(socialLoginSuccessHandler));
+
+                //.oauth2Login(oauth -> oauth.successHandler((request, response, authentication) -> {
+                            //OAuth2User person = (OAuth2User) authentication.getPrincipal();
+                            // response.getWriter().write("Google says: " + person.getAttributes().get("name")
+                                   // + ", sub " + person.getAttributes().get("sub"));
+                       // }))
+
 
         // Build the configured Spring Security filter chain.
         return http.build();
