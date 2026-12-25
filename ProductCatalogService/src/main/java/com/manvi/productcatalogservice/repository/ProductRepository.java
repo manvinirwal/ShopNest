@@ -7,6 +7,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -38,4 +39,42 @@ public  interface ProductRepository extends JpaRepository<Product, UUID> {
 
 
   Page<Product> findAllByState(State state, Pageable pageable);
+
+
+
+
+
+
+  /*
+   * :pattern is a bound parameter, not executable SQL.
+   * Parameter binding prevents SQL injection.
+   *
+   * ESCAPE '!' tells the database to interpret:
+   * !% as a literal percentage sign
+   * !_ as a literal underscore
+   * !! as a literal exclamation mark
+   *
+   * Parameter binding and wildcard escaping solve different problems:
+   * - Parameter binding prevents modification of SQL structure.
+   * - Wildcard escaping prevents unintended LIKE pattern matching.
+   *
+   * LOWER() makes the search case-insensitive.
+   * for derived query methods using keywords such as Containing, StartingWith and EndingWith,
+   *  Spring Data JPA automatically escapes standard LIKE wildcard characters in the supplied arguments.
+   * Page<Product> findByNameContainingIgnoreCase(
+        String keyword,
+        Pageable pageable);
+   */
+  @EntityGraph(attributePaths = "category")
+  @Query("select p from Product p where p.state = :state "
+          + "and (:word is null "
+          + "or p.name like :word escape '!' "
+          + "or p.description like :word escape '!') "
+          + "and (:maxPrice is null or p.price <= :maxPrice)")
+  Page<Product> search(State state, String word,
+                       BigDecimal maxPrice, Pageable pageable);
+
+
+  //
+
 }

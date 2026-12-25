@@ -180,7 +180,7 @@ public class ProductController {
 
 
     //GET http://localhost:8080/products/search?minPrice=100&maxPrice=1000&page=0&size=10&sort=price,asc
-    @GetMapping("/search")
+    @GetMapping("/search/v1")
     public PagedModel<ProductDto> getProductsInPriceRange(
             @RequestParam(required = false) BigDecimal minPrice,
             @RequestParam(required = false) BigDecimal maxPrice,
