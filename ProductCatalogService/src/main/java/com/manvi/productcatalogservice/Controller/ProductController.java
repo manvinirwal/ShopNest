@@ -9,14 +9,10 @@ import com.manvi.productcatalogservice.model.Product;
 import com.manvi.productcatalogservice.service.IProductService;
 import com.manvi.productcatalogservice.service.PitchService;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.web.PagedModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -177,28 +173,6 @@ public class ProductController {
      * - PagedModel is a Spring HATEOAS representation for paginated API responses.
      * - PagedModel can also include navigation links when configured.
      */
-
-
-    //GET http://localhost:8080/products/search?minPrice=100&maxPrice=1000&page=0&size=10&sort=price,asc
-    @GetMapping("/search/v1")
-    public PagedModel<ProductDto> getProductsInPriceRange(
-            @RequestParam(required = false) BigDecimal minPrice,
-            @RequestParam(required = false) BigDecimal maxPrice,
-            Pageable pageable) {
-
-        Page<ProductDto> products = productService
-                .getProductsInPriceRange(minPrice,maxPrice,pageable)
-                .map(x -> productMapper.toDto(x));
-
-        return new PagedModel<>(products);
-
-    }
-
-
-
-
-
-
 
 
 }

@@ -13,8 +13,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.security.autoconfigure.web.servlet.ServletWebSecurityAutoConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.Pageable;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -273,22 +271,6 @@ class ProductControllerTest {
     void generatePitch_unknownProduct_returns404() throws Exception {
         mockMvc.perform(get("/products/{id}/pitch", UUID.randomUUID()))
                 .andExpect(status().isNotFound());
-    }
-
-    @Test
-    void getProductsInPriceRange_minPrice_returns200AndPageWithProduct() throws Exception {
-        UUID id = UUID.randomUUID();
-        Product product = new Product();
-        product.setId(id);
-        product.setName("Lamp");
-        product.setPrice(new BigDecimal("150.00"));
-        when(productService.getProductsInPriceRange(eq(new BigDecimal("100")), isNull(), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(product)));
-
-        mockMvc.perform(get("/products/search").param("minPrice", "100"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content[0].id").value(id.toString()))
-                .andExpect(jsonPath("$.content[0].name").value("Lamp"));
     }
 
     private static String bearer(String role) {
