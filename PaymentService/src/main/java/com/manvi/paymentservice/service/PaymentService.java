@@ -1,10 +1,7 @@
 package com.manvi.paymentservice.service;
 
 import com.manvi.paymentservice.dto.CreatePaymentRequest;
-import com.manvi.paymentservice.gateway.GatewayException;
-import com.manvi.paymentservice.gateway.GatewayLink;
-import com.manvi.paymentservice.gateway.GatewayState;
-import com.manvi.paymentservice.gateway.RazorpayGateway;
+import com.manvi.paymentservice.gateway.*;
 import com.manvi.paymentservice.model.Payment;
 import com.manvi.paymentservice.model.PaymentStatus;
 import com.manvi.paymentservice.repository.PaymentRepo;
@@ -28,11 +25,11 @@ public class PaymentService {
 
     // Depend on an abstraction rather than a concrete gateway.
     // Follows Dependency Inversion Principle.
-    private final RazorpayGateway gateway;
+    private final GatewayRegistry gateways;
 
-    public PaymentService(PaymentRepo repo, RazorpayGateway gateway) {
+    public PaymentService(PaymentRepo repo, GatewayRegistry gateways) {
         this.repo = repo;
-        this.gateway = gateway;
+        this.gateways = gateways;
     }
 
 
@@ -74,7 +71,7 @@ public class PaymentService {
     // The initial status is CREATED, as defined in Payment.
     private Payment newPayment(String userId,
                                String key,
-                               CreatePaymentRequest request) {
+                               CreatePaymentRequest request,PaymentGateway gateway) {
 
         Payment payment = new Payment();
 
@@ -86,7 +83,8 @@ public class PaymentService {
 
         payment.setOrderRef(request.orderRef());
         payment.setAmount(request.amount());
-        payment.setCurrency("INR");
+        payment.setCurrency(request.currencyCode());
+        payment.setGateway(gateway.name());
         payment.setDescription(resolveDescription(request));
 
         return payment;
@@ -94,6 +92,7 @@ public class PaymentService {
 
 
     // Handle repeated requests with the same idempotency key.
+    // The same key is only the same payment if the order, the amount, the currency and the gateway are the same too.
     private Result repeat(Payment earlier,
                           CreatePaymentRequest request) {
 
@@ -109,7 +108,8 @@ public class PaymentService {
                         || !Objects.equals(
                         earlier.getDescription(),
                         resolveDescription(request)
-                );
+                )      ||  !earlier.getCurrency().equals(request.currencyCode())
+                        || !earlier.getGateway().equals(request.gatewayName());
 
         // Reject reuse of the same key for a different request.
         if (differentRequest) {
@@ -140,6 +140,8 @@ public class PaymentService {
                          String key,
                          CreatePaymentRequest request) {
 
+        PaymentGateway gateway = gateways.get(request.gatewayName()); // an unknown gateway is a 400, before anything is saved
+
         // =========================================================
         // STEP 1: APPLICATION-LEVEL IDEMPOTENCY CHECK
         // =========================================================
@@ -162,7 +164,7 @@ public class PaymentService {
         // =========================================================
 
         // Prepare a new payment with initial status CREATED.
-        Payment payment = newPayment(userId, key, request);
+        Payment payment = newPayment(userId, key, request,gateway);
 
         try {
 
@@ -288,11 +290,13 @@ public class PaymentService {
 
     // sync
     // PENDING -> reconcile
+    // Ask the gateway what happened, and move our payment to match. Three things call this: the sync door,
+    // the webhook, and the job. Whoever comes first, the answer is the same, because the gateway is the truth.
     public Payment sync(Payment payment) {
         if (payment.getStatus() != PaymentStatus.PENDING) {
             return payment;
         }
-        GatewayState state = gateway.fetchState(payment);  // GET API call
+        GatewayState state = gateways.get(payment.getGateway()).fetchState(payment);  // GET API call
         // Nothing changed: avoid an unnecessary database update.
         if (!apply(payment, state)) {
             return payment;
@@ -306,7 +310,7 @@ public class PaymentService {
         } catch (ObjectOptimisticLockingFailureException e) {
 
             // Another writer updated the same payment concurrently.
-            log.info("Payment {} was concurrently updated. Reloading.",
+            log.info("Payment {} was concurrently updated(i.e it was updated by some other door (webhook, job, callback)). Reloading.",
                     payment.getId());
 
             // Discard the stale entity and return the latest database state.

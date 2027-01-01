@@ -63,6 +63,9 @@ public class Payment {
     // gateway-hosted payment link (short_url).
     private String paymentUrl;
 
+    // Which gateway has this payment: RAZORPAY or STRIPE. The job needs it, to know whom to ask.
+    private String gateway;
+
 
 
     // The gateway's id of the payment itself (pay_... or pi_...). We learn it when the payment is paid. A refund needs it.

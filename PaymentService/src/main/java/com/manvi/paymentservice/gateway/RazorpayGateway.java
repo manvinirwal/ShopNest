@@ -16,7 +16,7 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 @Component
-public class RazorpayGateway {
+public class RazorpayGateway implements  PaymentGateway {
 
     // Razorpay-specific response for payment link creation.
     private record CreatedLink(
@@ -126,8 +126,14 @@ public class RazorpayGateway {
         }
     }
 
+    @Override
+    public String name() {
+        return "RAZORPAY";
+    }
+
     // POST /v1/payment_links
     // Create a new payment link.
+    @Override
     public GatewayLink createLink(Payment payment) {
 
         CreatedLink link = call(() -> restClient
@@ -152,6 +158,7 @@ public class RazorpayGateway {
 
     // GET /v1/payment_links/{id}
     // Fetch the current payment link status directly from Razorpay.
+    @Override
     public GatewayState fetchState(Payment payment) {
 
         LinkAnswer answer = call(() -> restClient
