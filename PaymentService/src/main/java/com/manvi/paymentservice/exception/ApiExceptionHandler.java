@@ -9,6 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -57,5 +58,15 @@ public class ApiExceptionHandler {
 
         return problem;
 
+    }
+
+
+    // Two updates of the same payment came at the same moment, and ours was the second. The caller can try again.
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    public ProblemDetail changedAtTheSameMoment(ObjectOptimisticLockingFailureException e) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                "The payment was changed at the same moment. Please try again.");
+        problem.setTitle("Changed by somebody else");
+        return problem;
     }
 }

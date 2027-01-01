@@ -27,7 +27,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // The customer's browser comes back here. It has no token.
                         .requestMatchers(HttpMethod.GET, "/payments/callback", "/error").permitAll()
-                        // The gateways call here (/webhooks/razorpay, /webhooks/stripe). They have no token: the signature is the proof.
+                        // The gateways call here (/webhooks/razorpay, /webhooks/stripe). They have no token: the signature is the proof that call is valid.
                         .requestMatchers(HttpMethod.POST, "/webhooks/*").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()));
