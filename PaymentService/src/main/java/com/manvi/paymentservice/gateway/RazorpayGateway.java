@@ -2,64 +2,219 @@ package com.manvi.paymentservice.gateway;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.manvi.paymentservice.model.Payment;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
-import java.time.Duration;
-import java.time.Instant;
-import java.util.Map;
-
 @Component
 public class RazorpayGateway {
 
+    // Razorpay-specific response for payment link creation.
+    private record CreatedLink(
+            String id,
+            @JsonProperty("short_url") String shortUrl
+    ) {}
 
+    // Razorpay-specific response for fetching payment link details.
+    private record LinkAnswer(
+            String status,
+            long amount,
+            String currency,
+            @JsonProperty("amount_paid") long amountPaid,
+            List<LinkPayment> payments
+    ) {}
+
+    // Individual payment associated with a payment link.
+    private record LinkPayment(
+            @JsonProperty("payment_id") String paymentId,
+            String status
+    ) {}
 
     private final RestClient restClient;
     private final boolean hasKeys;
     private final long expiryMinutes;
     private final String callbackUrl;
 
-    public RazorpayGateway(RestClient.Builder builder,
-                           @Value("${razorpay.base-url}") String baseUrl,
-                           @Value("${razorpay.key-id}") String keyId,
-                           @Value("${razorpay.key-secret}") String keySecret,
-                           @Value("${payment.link-expiry-minutes}") long expiryMinutes,
-                           @Value("${payment.callback-url}") String callbackUrl) {
-        this.restClient = builder.baseUrl(baseUrl).defaultHeaders(h -> h.setBasicAuth(keyId, keySecret)).build();
+    public RazorpayGateway(
+            RestClient.Builder builder,
+            @Value("${razorpay.base-url}") String baseUrl,
+            @Value("${razorpay.key-id}") String keyId,
+            @Value("${razorpay.key-secret}") String keySecret,
+            @Value("${payment.link-expiry-minutes}") long expiryMinutes,
+            @Value("${payment.callback-url}") String callbackUrl) {
+
+        this.restClient = builder
+                .baseUrl(baseUrl)
+                .defaultHeaders(h -> h.setBasicAuth(keyId, keySecret))
+                .build();
+
         this.hasKeys = !keyId.isBlank() && !keySecret.isBlank();
         this.expiryMinutes = expiryMinutes;
         this.callbackUrl = callbackUrl;
     }
 
-    //  The reference is our payment id: Razorpay refuses a second link with it.
+    // Prepare the request body for payment link creation.
     private Map<String, Object> body(Payment payment) {
+
         return Map.of(
                 "amount", payment.getAmount(),
                 "currency", payment.getCurrency(),
                 "description", payment.getDescription(),
-                "reference_id", payment.getId().toString(), // payment id is set by hibernate when it was saved in database and now it is being passed as refernce_id
-                "expire_by", Instant.now().plus(Duration.ofMinutes(expiryMinutes)).getEpochSecond(),
+
+                // Our internal payment ID is the merchant reference.
+                "reference_id", payment.getId().toString(),
+
+                "expire_by", Instant.now()
+                        .plus(Duration.ofMinutes(expiryMinutes))
+                        .getEpochSecond(),
+
                 "callback_url", callbackUrl,
-                "callback_method", "get");
+                "callback_method", "get"
+        );
     }
 
-//Stop early if the keys are not set; post the body and read the id and the short address;
-// and handle two kinds of trouble: Razorpay answered with an error, or Razorpay did not answer at all.
-    public GatewayLink createLink(Payment payment) {
+    // Common wrapper for all Razorpay HTTP operations.
+    // Centralizes credential validation and exception handling.ow these will be repeadted in createlink and fetch state methods
+    private <T> T call(Supplier<T> request) {
+
         if (!hasKeys) {
-            throw new GatewayException("RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET are not set");
+            throw new GatewayException(
+                    "RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET are not set"
+            );
         }
+
         try {
-            return restClient.post().uri("/v1/payment_links").body(body(payment)).retrieve().body(GatewayLink.class);
+
+            // Execute the supplied HTTP operation.
+            T response = request.get();
+
+            if (response == null) {
+                throw new GatewayException(
+                        "Razorpay returned an empty response"
+                );
+            }
+
+            return response;
+
         } catch (RestClientResponseException e) {
-            throw new GatewayException("Razorpay answered " + e.getStatusCode().value() + ": "
-                    + e.getResponseBodyAsString(), e);
+
+            // Razorpay returned an HTTP error response.
+            throw new GatewayException(
+                    "Razorpay answered "
+                            + e.getStatusCode().value()
+                            + ": "
+                            + e.getResponseBodyAsString(),
+                    e
+            );
+
         } catch (RestClientException e) {
-            throw new GatewayException("Razorpay did not answer: " + e.getMessage(), e);
+
+            // Network, timeout or response-processing failure.
+            throw new GatewayException(
+                    "Razorpay request failed: " + e.getMessage(),
+                    e
+            );
         }
     }
 
+    // POST /v1/payment_links
+    // Create a new payment link.
+    public GatewayLink createLink(Payment payment) {
+
+        CreatedLink link = call(() -> restClient
+                .post()
+                .uri("/v1/payment_links")
+                .body(body(payment))
+                .retrieve()
+                .body(CreatedLink.class));
+
+        // Validate the response before returning it.
+        if (link.id() == null || link.id().isBlank()
+                || link.shortUrl() == null || link.shortUrl().isBlank()) {
+
+            throw new GatewayException(
+                    "Razorpay returned an incomplete payment link"
+            );
+        }
+
+        // Convert provider-specific response into our internal model.
+        return new GatewayLink(link.id(), link.shortUrl());
+    }
+
+    // GET /v1/payment_links/{id}
+    // Fetch the current payment link status directly from Razorpay.
+    public GatewayState fetchState(Payment payment) {
+
+        LinkAnswer answer = call(() -> restClient
+                .get()
+                .uri(
+                        "/v1/payment_links/{id}",
+                        payment.getGatewayReference()
+                )
+                .retrieve()
+                .body(LinkAnswer.class));
+
+        // Find a captured payment associated with this link.
+        //Currently, our implementation does not fully handle multiple payments associated with the same payment link.
+        // It reads the overall amount paid but extracts only one captured payment ID.
+        /*
+        We are not enabling partial payments. Razorpay Payment Links normally have partial payments disabled by default.
+
+      We can make this intention explicit by adding:  "accept_partial", false in LinkCreatio body
+
+    Therefore, our intended business model is one successful full payment per payment link.Multiple payment attempts should not be confused with multiple successful payments.
+    here we are capturing first sussful paymnet and that will eithe be complete paymnet or stutus will be OPEN
+        * */
+        String paymentId = answer.payments() == null
+                ? null
+                : answer.payments()
+                .stream()
+                .filter(p -> "captured".equals(p.status()))
+                .map(LinkPayment::paymentId)
+                .filter(id -> id != null && !id.isBlank())
+                .findFirst()
+                .orElse(null);
+
+        return new GatewayState(
+                statusOf(answer),
+                answer.amountPaid(),
+                answer.currency(),
+                paymentId
+        );
+    }
+
+    // Translate Razorpay-specific statuses into our internal statuses.
+    private static GatewayStatus statusOf(LinkAnswer answer) {
+
+        if (answer.status() == null) {
+            throw new GatewayException(
+                    "Razorpay returned no payment link status"
+            );
+        }
+
+        return switch (answer.status()) {
+
+            case "paid" -> GatewayStatus.PAID;
+
+            case "expired" -> GatewayStatus.EXPIRED;
+
+            case "cancelled" -> GatewayStatus.CANCELLED;
+
+            case "created", "partially_paid" -> GatewayStatus.OPEN;
+
+            default -> throw new GatewayException(
+                    "Unknown Razorpay payment link status: "
+                            + answer.status()
+            );
+        };
+    }
 }

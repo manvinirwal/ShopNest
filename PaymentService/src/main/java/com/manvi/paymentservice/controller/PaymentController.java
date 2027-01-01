@@ -50,4 +50,13 @@ public class PaymentController {
         log.info("The browser came back from the gateway with {}. Not trusted.", params);
         return Map.of("message", "Thank you. We are checking your payment. Ask GET /payments/{id} for the status.");
     }
+
+
+
+    // We ask the gateway what happened, and our payment follows.
+    @PostMapping("/{id}/sync")
+    public PaymentDto sync(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        return PaymentDto.from(service.sync(service.get(jwt.getSubject(), id)));
+    }
+
 }

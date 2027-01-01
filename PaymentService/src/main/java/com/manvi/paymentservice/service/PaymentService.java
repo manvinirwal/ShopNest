@@ -3,13 +3,17 @@ package com.manvi.paymentservice.service;
 import com.manvi.paymentservice.dto.CreatePaymentRequest;
 import com.manvi.paymentservice.gateway.GatewayException;
 import com.manvi.paymentservice.gateway.GatewayLink;
+import com.manvi.paymentservice.gateway.GatewayState;
 import com.manvi.paymentservice.gateway.RazorpayGateway;
 import com.manvi.paymentservice.model.Payment;
 import com.manvi.paymentservice.model.PaymentStatus;
 import com.manvi.paymentservice.repository.PaymentRepo;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -39,6 +43,9 @@ public class PaymentService {
     // 201 CREATED and 200 OK.
     public record Result(Payment payment, boolean created) {
     }
+
+
+    private static final Logger log = LoggerFactory.getLogger(PaymentService.class);
 
 
     // Retrieve a payment belonging to the authenticated user.
@@ -123,8 +130,7 @@ public class PaymentService {
     }
 
 
-    // Do not wrap this entire method in @Transactional.
-    //
+    // Do not wrap this entire method in @Transactional.No database transaction stays open while we wait for the gateway: three short saves.
     // Assuming no enclosing transaction, repository writes execute in separate short transactions. because Spring Data JPA repository write methods already have transactional behaviour by default.
 
    //   More importantly, in this particular workflow, we deliberately avoid a single transaction covering the entire service method.
@@ -278,5 +284,57 @@ public class PaymentService {
 
         // true indicates that a new payment was created.
         return new Result(savedPayment, true);
+    }
+
+    // sync
+    // PENDING -> reconcile
+    public Payment sync(Payment payment) {
+        if (payment.getStatus() != PaymentStatus.PENDING) {
+            return payment;
+        }
+        GatewayState state = gateway.fetchState(payment);  // GET API call
+        // Nothing changed: avoid an unnecessary database update.
+        if (!apply(payment, state)) {
+            return payment;
+        }
+        //if both doors are saving exactly the same data, there is no major problem with saving twice. real pprobelm is when we have conflicting updates like in case of refunds
+
+    //@Version ensures that only one thread can successfully update a database row based on the same version. Other threads working with that stale version are prevented from saving their changes.
+        try {
+            return repo.save(payment);
+
+        } catch (ObjectOptimisticLockingFailureException e) {
+
+            // Another writer updated the same payment concurrently.
+            log.info("Payment {} was concurrently updated. Reloading.",
+                    payment.getId());
+
+            // Discard the stale entity and return the latest database state.
+            return repo.findByIdAndUserId(payment.getId(), payment.getUserId())
+                    .orElseThrow(() -> e);
+        }
+    }
+
+
+    // Turns the gateway's state into our status. Returns true when our payment changed.
+    private boolean apply(Payment payment, GatewayState state) {
+        switch (state.status()) {
+            case PAID -> {
+                if (state.amountPaid() != payment.getAmount() || !payment.getCurrency().equalsIgnoreCase(state.currency())) {
+                    log.warn("Payment {}: the gateway says {} {} paid, we expected {} {}. Not marked as paid.",
+                            payment.getId(), state.amountPaid(), state.currency(), payment.getAmount(), payment.getCurrency());
+                    return false;
+                }
+                payment.moveTo(PaymentStatus.PAID);
+                payment.setGatewayPaymentId(state.paymentId());
+            }
+            case EXPIRED -> payment.moveTo(PaymentStatus.EXPIRED);
+            case CANCELLED -> payment.moveTo(PaymentStatus.CANCELLED);
+            case OPEN -> {
+                return false; // nothing to change yet
+            }
+        }
+        log.info("Payment {} moved to {}", payment.getId(), payment.getStatus());
+        return true;
     }
 }
