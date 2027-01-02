@@ -352,7 +352,13 @@ public class PaymentService {
 
     // Asks the gateway about the payment of an event. DONE when our payment moved, IGNORED when there was no news.
     private EventOutcome syncAfter(GatewayEvent event, Payment payment) {
+        // Remember the old status so we can tell if sync() changed it.
         PaymentStatus before = payment.getStatus();
+        // We only mark EXPIRED/CANCELLED after the gateway told us so in an earlier fetchState call.
+        // A later webhook about that same payment can still carry new news: the gateway may have captured
+        // money in a race around expiry/cancellation, or the paid event may arrive late or out of order.
+        // EXPIRED and CANCELLED are final and cannot move to PAID, and sync() skips non-PENDING payments,
+        // so we cannot fix it here. Warn loudly so the money can be checked and refunded if it was taken.
         if (before == PaymentStatus.EXPIRED || before == PaymentStatus.CANCELLED) {
             log.warn("Webhook event {} is about payment {}, which is already {}. If the customer paid late, this needs a refund.",
                     event.eventId(), payment.getId(), before);
@@ -360,18 +366,29 @@ public class PaymentService {
         return sync(payment).getStatus() != before ? EventOutcome.DONE : EventOutcome.IGNORED;
     }
 
+    // The event is about a link or session that is not in our database. Warn, but do not make the gateway retry.
     private EventOutcome unknown(String gateway, GatewayEvent event) {
         log.warn("Webhook event {} is about {} {}, which we do not know.", event.eventId(), gateway, event.reference());
         return EventOutcome.IGNORED;
     }
 
+    // Handles one webhook event.
+    // 1. If the event id was already handled, return SEEN_BEFORE(controler returns 200).
+    // 2. Find the payment by gateway and gateway reference. If we do not know it, warn and return IGNORED, controller will send  200 so gateway does not retry.
+    // 3. If we know it, syncAfter asks the gateway for the latest state and moves our pending payment to match
+    //    (PAID, EXPIRED, CANCELLED). It returns DONE if our status changed, IGNORED if there was no news.
+    // 4. Remember the event and its raw body only after the work is done. If we crash before this,
+    //    the gateway retries and the safe-to-repeat sync runs again.
     public EventOutcome handleEvent(String gateway, GatewayEvent event, String rawBody) {
+        // Same event id again: we already did the work, so just say so.
         if (events.seen(gateway, event.eventId())) {
             return EventOutcome.SEEN_BEFORE;
         }
+        // Find our payment by the gateway's link or session id. If we know it, ask the gateway for the truth.
         EventOutcome outcome = repo.findByGatewayAndGatewayReference(gateway, event.reference())
                 .map(payment -> syncAfter(event, payment))
                 .orElseGet(() -> unknown(gateway, event));
+        // Save the event only after the work is done, so a crash means the gateway retries safely.
         events.remember(gateway, event, rawBody);
         return outcome;
     }

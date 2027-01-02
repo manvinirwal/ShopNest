@@ -17,6 +17,7 @@ public record WebhookPayload(String event, Payload payload) {
 
     // The id of the payment link that this event is about, or null when the event has none.
     public String linkId() {
+        // Each part can be missing in an event of another shape, so check one by one.
         if (payload == null || payload.paymentLink() == null || payload.paymentLink().entity() == null) {
             return null;
         }

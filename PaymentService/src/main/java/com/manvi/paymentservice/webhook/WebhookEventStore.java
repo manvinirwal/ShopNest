@@ -16,11 +16,13 @@ public class WebhookEventStore {
         this.jdbc = jdbc;
     }
 
+    // True when we have already handled this event from this gateway.
     public boolean seen(String gateway, String eventId) {
         return jdbc.sql("SELECT COUNT(*) FROM webhook_event WHERE gateway = :gateway AND event_id = :id")
                 .param("gateway", gateway).param("id", eventId).query(Long.class).single() > 0;
     }
 
+    // Saves the event id, its name and the exact body. Called only after the work is done.
     public void remember(String gateway, GatewayEvent event, String rawBody) {
         // INSERT IGNORE: two copies of the same event at the same moment are stored once.
         jdbc.sql("INSERT IGNORE INTO webhook_event (gateway, event_id, event_name, payload, received_at) "

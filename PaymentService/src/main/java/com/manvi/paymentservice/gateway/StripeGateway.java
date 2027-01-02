@@ -134,19 +134,22 @@ public class StripeGateway implements PaymentGateway {
     // The signature is checked first. Then we read only the event, and the id of the session that it is about.
     @Override
     public GatewayEvent parseEvent(byte[] rawBody, HttpHeaders headers) {
+        // Wrong, missing or old signature: refuse the call.
         if (!verifier.matches(rawBody, headers.getFirst("Stripe-Signature"), Instant.now())) {
             throw new InvalidWebhookException("Bad signature");
         }
         try {
             tools.jackson.databind.JsonNode event = jsonMapper.readTree(rawBody);
+            // We need the event id to stop the same event from being handled twice.
             String eventId = event.path("id").asString("");
             if (eventId.isBlank()) {
                 throw new InvalidWebhookException("The call has no event id");
             }
+            // Read only the event type and the id of the checkout session it is about.
             String type = event.path("type").asString("");
             String sessionId = event.path("data").path("object").path("id").asString("");
             if (!OUR_EVENTS.contains(type) || sessionId.isEmpty()) {
-                return null;
+                return null; // not an event type we use, so ignore it
             }
             return new GatewayEvent(eventId, type, sessionId);
         } catch (InvalidWebhookException e) {

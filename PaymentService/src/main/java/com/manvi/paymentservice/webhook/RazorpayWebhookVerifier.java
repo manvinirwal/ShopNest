@@ -17,11 +17,13 @@ public class RazorpayWebhookVerifier {
         this.secret = secret.getBytes(StandardCharsets.UTF_8);
     }
 
+    // Signs the raw body with our secret and checks that it is the same as the signature Razorpay sent.
     public boolean matches(byte[] rawBody, String signature) {
         if (secret.length == 0) {
             return false; // no secret is set, so nobody can be trusted
         }
         String expected = Hmac.hex(secret, rawBody);
+        // isEqual() compares in constant time, so an attacker cannot learn the signature one character at a time.
         return MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), signature.getBytes(StandardCharsets.UTF_8));
     }
 }

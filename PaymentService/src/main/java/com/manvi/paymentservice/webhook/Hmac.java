@@ -11,12 +11,15 @@ final class Hmac {
     private Hmac() {
     }
 
+    // Signs the message with the secret and gives the result as lower-case hex.
     static String hex(byte[] secret, byte[] message) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(secret, "HmacSHA256"));
+            // The gateway sends its signature as lower-case hex too, so we can compare the two as text.
             return HexFormat.of().formatHex(mac.doFinal(message));
         } catch (GeneralSecurityException e) {
+            // HMAC SHA256 is built into Java, so this should never happen.
             throw new IllegalStateException(e);
         }
     }

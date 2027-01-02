@@ -242,16 +242,19 @@ public class RazorpayGateway implements  PaymentGateway {
     // The signature is checked first. Then we read only which event it is, and which link it is about.
     @Override
     public GatewayEvent parseEvent(byte[] rawBody, HttpHeaders headers) {
+        // Wrong or missing signature: refuse the call.
         String signature = headers.getFirst("X-Razorpay-Signature");
         if (signature == null || !verifier.matches(rawBody, signature)) {
             throw new InvalidWebhookException("Bad signature");
         }
+        // Razorpay sends the event id in a header. We need it to stop the same event from being handled twice.
         String eventId = headers.getFirst("x-razorpay-event-id");
         if (eventId == null || eventId.isBlank()) {
             throw new InvalidWebhookException("The call has no event id");
         }
         WebhookPayload payload;
         try {
+            // Read only the event name and the payment link id from the body.
             payload = jsonMapper.readValue(rawBody, WebhookPayload.class);
         } catch (RuntimeException e) {
             return null; // signed by Razorpay, but not a body that we understand: not for us
@@ -259,6 +262,7 @@ public class RazorpayGateway implements  PaymentGateway {
         if (payload == null || payload.event() == null || payload.event().isBlank()) {
             return null; // signed by Razorpay, but it does not say which event it is: not for us
         }
+        // An event about something other than a payment link (for example a refund) is ignored.
         return payload.linkId() == null ? null : new GatewayEvent(eventId, payload.event(), payload.linkId());
     }
 }

@@ -53,11 +53,14 @@ public class StripeWebhookVerifier {
         return timestamp == null || signatures.isEmpty() ? null : new Header(timestamp, signatures);
     }
 
+    // Checks the whole header against the raw body and the current time.
     public boolean matches(byte[] rawBody, String header, Instant now) {
+        // No secret, or a header with no time or no v1 signature: refuse.
         Header h = secret.length == 0 ? null : parse(header);
         if (h == null) {
             return false;
         }
+        // Too old or too far in the future: refuse, so a copied call cannot be sent again later.
         if (Math.abs(now.getEpochSecond() - h.timestamp()) > toleranceSeconds) {
             return false;
         }
@@ -67,6 +70,8 @@ public class StripeWebhookVerifier {
         System.arraycopy(prefix, 0, message, 0, prefix.length);
         System.arraycopy(rawBody, 0, message, prefix.length, rawBody.length);
         byte[] expected = Hmac.hex(secret, message).getBytes(StandardCharsets.UTF_8);
+        // Stripe may send more than one v1 signature while a secret is being changed. One match is enough.
+        // isEqual() compares in constant time, so an attacker cannot learn the signature one character at a time.
         return h.signatures().stream().anyMatch(s -> MessageDigest.isEqual(expected, s.getBytes(StandardCharsets.UTF_8)));
     }
 

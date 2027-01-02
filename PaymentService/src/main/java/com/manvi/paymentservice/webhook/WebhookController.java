@@ -29,24 +29,30 @@ public class WebhookController {
         this.service = service;
     }
 
+    // The gateway name in the URL picks the parser for that gateway.
     @PostMapping("/{gateway}")
     public ResponseEntity<String> receive(@PathVariable String gateway, @RequestBody byte[] rawBody,
                                           @RequestHeader HttpHeaders headers) {
         PaymentGateway paymentGateway = gateways.get(gateway);
         GatewayEvent event;
         try {
+            // Check the signature and read only the event id, event type and link/session id.
             event = paymentGateway.parseEvent(rawBody, headers);
         } catch (InvalidWebhookException e) {
+            // Bad signature or missing event id: 400 tells the gateway the call was refused.
             return ResponseEntity.badRequest().body(e.getMessage());
         }
         if (event == null) {
+            // Signed by the gateway, but it is not a kind of event we use. Say 200 so it does not retry.
             return ResponseEntity.ok("Ignored");
         }
+        // The raw body is kept as text only so we can save it for later.
         String body = new String(rawBody, StandardCharsets.UTF_8);
+        // Always answer 200 after this point, even if we ignored the event, so the gateway does not send it again.
         return ResponseEntity.ok(switch (service.handleEvent(paymentGateway.name(), event, body)) {
-            case DONE -> "Done";
-            case SEEN_BEFORE -> "Seen before";
-            case IGNORED -> "Ignored";
+            case DONE -> "Done"; // our payment moved to a new status
+            case SEEN_BEFORE -> "Seen before"; // same event id already handled
+            case IGNORED -> "Ignored"; // nothing new for us
         });
     }
 }
