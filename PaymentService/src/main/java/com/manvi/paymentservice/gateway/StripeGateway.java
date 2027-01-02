@@ -4,6 +4,7 @@ package com.manvi.paymentservice.gateway;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.manvi.paymentservice.exception.InvalidWebhookException;
 import com.manvi.paymentservice.model.Payment;
+import com.manvi.paymentservice.model.RefundStatus;
 import com.manvi.paymentservice.webhook.StripeWebhookVerifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -35,6 +36,10 @@ public class StripeGateway implements PaymentGateway {
     // The events that tell us a session changed. Stripe sends many more types: we answer 200 and ignore them.
     private static final Set<String> OUR_EVENTS = Set.of("checkout.session.completed", "checkout.session.expired",
             "checkout.session.async_payment_succeeded", "checkout.session.async_payment_failed");
+
+
+    private record StripeRefund(String id, String status) {
+    }
 
     private final RestClient restClient;
     private final boolean hasKey;
@@ -157,6 +162,26 @@ public class StripeGateway implements PaymentGateway {
         } catch (RuntimeException e) {
             return null; // signed by Stripe, but not a body that we understand: not for us
         }
+    }
+
+    @Override
+
+    //Stripe wants the payment intent (pi_...) of the payment, and the amount in the smallest unit.
+    //The Idempotency-Key is our own id of the refund: the same refund can never be made twice.
+    //like in case of payment we pass our payment id as idempotency  in razorpay request which prevents duplicate call here we pass refund id as idempotecy key
+    public GatewayRefund refund(Payment payment, long amount, String refundKey) {
+        MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
+        form.add("payment_intent", payment.getGatewayPaymentId());
+        form.add("amount", String.valueOf(amount));
+        StripeRefund refund = call(() -> restClient.post().uri("/v1/refunds")
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .header("Idempotency-Key", refundKey)
+                .body(form).retrieve().body(StripeRefund.class));
+        return new GatewayRefund(refund.id(), switch (refund.status()) {
+            case "succeeded" -> RefundStatus.PROCESSED;
+            case "failed", "canceled" -> RefundStatus.FAILED;
+            default -> RefundStatus.PENDING;
+        });
     }
 
 }

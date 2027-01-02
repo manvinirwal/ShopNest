@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
+import com.manvi.paymentservice.model.RefundStatus;
 import com.manvi.paymentservice.webhook.RazorpayWebhookVerifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -22,6 +23,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Component
 public class RazorpayGateway implements  PaymentGateway {
+
+
 
     // Razorpay-specific response for payment link creation.
     private record CreatedLink(
@@ -43,6 +46,11 @@ public class RazorpayGateway implements  PaymentGateway {
             @JsonProperty("payment_id") String paymentId,
             String status
     ) {}
+
+
+    // The refund that Razorpay made: its id (rfnd_...) and its status: pending, processed or failed.
+    private record RazorpayRefund(String id, String status) {
+    }
 
     private final RestClient restClient;
     private final boolean hasKeys;
@@ -264,5 +272,19 @@ public class RazorpayGateway implements  PaymentGateway {
         }
         // An event about something other than a payment link (for example a refund) is ignored.
         return payload.linkId() == null ? null : new GatewayEvent(eventId, payload.event(), payload.linkId());
+    }
+
+
+    // Gives money back for one payment. The amount is in paise. The receipt is our own id of the refund.
+    // like in case of payment we pass our payment id as referece_key in razorpay request which prevents duplicate call here we pass refund id as receipt
+    @Override
+    public GatewayRefund refund(Payment payment, long amount, String refundKey) {
+        RazorpayRefund refund = call(() -> restClient.post().uri("/v1/payments/{id}/refund", payment.getGatewayPaymentId())
+                .body(Map.of("amount", amount, "receipt", refundKey)).retrieve().body(RazorpayRefund.class));
+        return new GatewayRefund(refund.id(), switch (refund.status()) {
+            case "processed" -> RefundStatus.PROCESSED;
+            case "failed" -> RefundStatus.FAILED;
+            default -> RefundStatus.PENDING;
+        });
     }
 }

@@ -78,6 +78,9 @@ public class Payment {
     // Reason for payment or payment-link creation failure.
     private String failureReason;
 
+    // How much is already given back, or on its way back. Never more than the amount.
+    private long refundedAmount;
+
     @CreationTimestamp
     private Instant createdAt;
 
